@@ -888,6 +888,133 @@ def solve_system_with_inverse(matrix_a, vector_b):
 
 
 # ============================================================
+# 5b. SUMA, RESTA Y PRODUCTO POR ESCALAR (A + B, 2A − B, A + B + C...)
+# ============================================================
+
+LETRAS_SUMA = ['A', 'B', 'C']
+
+
+def _separar_operaciones(texto):
+    """'A + B, A − C y A + B + C' -> ['A + B', 'A - C', 'A + B + C']"""
+    t = str(texto)
+    for a, b in (('−', '-'), ('–', '-'), ('—', '-'), ('·', '*'), ('×', '*')):
+        t = t.replace(a, b)
+    t = re.sub(r'^\s*calcul[ea]\s*:?', '', t, flags=re.IGNORECASE)
+    partes = re.split(r'\s*(?:,|;|\by\b)\s*', t)
+    return [p.strip().rstrip('.').strip() for p in partes if p.strip().rstrip('.').strip()]
+
+
+def _leer_operacion(texto, disponibles):
+    """'2A - 3B + C' -> [(Fraction(2), 'A'), (Fraction(-3), 'B'), (Fraction(1), 'C')]"""
+    s = texto.replace(' ', '').replace('*', '')
+    if not s:
+        raise ValueError("Escribe la operación, por ejemplo: A + B")
+    terminos = []
+    pos = 0
+    patron = re.compile(r'([+-]?)([0-9./()]*)([A-Za-z])')
+    while pos < len(s):
+        m = patron.match(s, pos)
+        if not m or (pos > 0 and not m.group(1)):
+            raise ValueError(f"No entendí la operación «{texto}». Usa la forma 2A + B, A − 3B o A + B + C.")
+        signo, coef_txt, letra = m.groups()
+        letra = letra.upper()
+        if letra not in disponibles:
+            raise ValueError(f"La operación «{texto}» usa la matriz {letra}, pero solo hay: {', '.join(disponibles)}.")
+        coef = _texto_a_fraccion(coef_txt) if coef_txt else Fraction(1)
+        if signo == '-':
+            coef = -coef
+        terminos.append((coef, letra))
+        pos = m.end()
+    return terminos
+
+
+def _envolver(v):
+    """LaTeX del valor; entre paréntesis si es negativo o no es una constante simple."""
+    tex = v.to_latex() if hasattr(v, 'to_latex') else str(v)
+    if hasattr(v, 'is_constant') and v.is_constant():
+        return f"({tex})" if v.get_constant_value() < 0 else tex
+    return f"({tex})" if len(getattr(v, 'terms', {})) > 1 else tex
+
+
+def _nombre_operacion(terminos):
+    """[(2, 'A'), (-1, 'B')] -> '2A - B' en LaTeX"""
+    texto = ""
+    for k, (c, letra) in enumerate(terminos):
+        signo = '-' if c < 0 else '+'
+        abs_c = abs(c)
+        coef = "" if abs_c == 1 else fraction_latex(abs_c)
+        if k == 0:
+            texto += ('-' if c < 0 else '') + coef + letra
+        else:
+            texto += f" {signo} {coef}{letra}"
+    return texto
+
+
+def suma_resta_con_pasos(mats, expresion):
+    """mats: {'A': matriz, 'B': matriz, ...}. Devuelve (pasos, resultados) donde
+    resultados es una lista de (nombre_latex, matriz_latex)."""
+    pasos, resultados = [], []
+    letras = list(mats.keys())
+    m, n = len(mats[letras[0]]), len(mats[letras[0]][0])
+
+    pasos.append(("Matrices dadas",
+                  f"Todas las matrices son de orden {m}×{n}: tienen el mismo número de filas y de columnas, "
+                  f"así que se pueden sumar y restar (elemento por elemento).",
+                  ", \\quad ".join(f"{L} = {matrix_to_latex(M)}" for L, M in mats.items())))
+
+    operaciones = _separar_operaciones(expresion)
+    if not operaciones:
+        raise ValueError("Escribe al menos una operación, por ejemplo: A + B")
+
+    for op in operaciones:
+        terminos = _leer_operacion(op, letras)
+        nombre = _nombre_operacion(terminos)
+
+        # 1) Producto por escalar (si algún coeficiente no es ±1)
+        escaladas = []
+        for c, letra in terminos:
+            M = mats[letra]
+            abs_c = abs(c)
+            if abs_c != 1:
+                k = AlgebraicExpression({'': abs_c})
+                producto = [[k * M[i][j] for j in range(n)] for i in range(m)]
+                k_tex = fraction_latex(abs_c)
+                operacion = [[f"{k_tex} \\cdot {_envolver(M[i][j])}" for j in range(n)] for i in range(m)]
+                pasos.append((f"{nombre}: producto por escalar {k_tex}{letra}",
+                              f"Se multiplica cada elemento de {letra} por {k_tex}.",
+                              f"{k_tex}{letra} = {matrix_to_latex(operacion)} = {matrix_to_latex(producto)}"))
+                escaladas.append((c, f"{k_tex}{letra}", producto))
+            else:
+                escaladas.append((c, letra, M))
+
+        # 2) Suma / resta elemento por elemento
+        operacion, resultado = [], []
+        for i in range(m):
+            fila_op, fila_res = [], []
+            for j in range(n):
+                texto = ""
+                acumulado = AlgebraicExpression()
+                for k, (c, _, M) in enumerate(escaladas):
+                    v = M[i][j]
+                    if k == 0:
+                        texto = ("-" + _envolver(v)) if c < 0 else (v.to_latex() if hasattr(v, 'to_latex') else str(v))
+                    else:
+                        texto += (" - " if c < 0 else " + ") + _envolver(v)
+                    acumulado = acumulado - v if c < 0 else acumulado + v
+                fila_op.append(texto)
+                fila_res.append(acumulado)
+            operacion.append(fila_op)
+            resultado.append(fila_res)
+        verbo = "suman y restan" if any(c < 0 for c, _ in terminos[1:]) and any(c > 0 for c, _ in terminos[1:]) \
+            else ("restan" if any(c < 0 for c, _ in terminos[1:]) else "suman")
+        pasos.append((f"{nombre}: elemento por elemento",
+                      f"Se {verbo} los elementos que están en la misma posición (fila i, columna j).",
+                      f"{nombre} = {matrix_to_latex(operacion)} = {matrix_to_latex(resultado)}"))
+        resultados.append((nombre, matrix_to_latex(resultado)))
+    return pasos, resultados
+
+
+# ============================================================
 # 6. RUTA PRINCIPAL DE MATRICES
 # ============================================================
 
@@ -902,6 +1029,7 @@ def matrices():
             filas=2, cols=2, dim_inv=2,
             filas_a=2, cols_a=2, filas_b=2, cols_b=2,
             dim_solve=2,
+            suma_filas=2, suma_cols=3, suma_num=2, suma_expr='A + B, A - B',
             inputs={},
             limite_sistema=limite
         )
@@ -925,6 +1053,11 @@ def matrices():
     filas_b = int(request.form.get('filas_b', 2))
     cols_b = int(request.form.get('cols_b', 2))
     dim_solve = int(request.form.get('dim_solve', 2))
+    suma_filas = int(request.form.get('suma_filas', 2))
+    suma_cols = int(request.form.get('suma_cols', 3))
+    suma_num = int(request.form.get('suma_num', 2))
+    suma_expr = request.form.get('suma_expr', 'A + B')
+    resultados_suma = []
 
     try:
         # ---------------- MODO GAUSS ----------------
@@ -1076,6 +1209,26 @@ def matrices():
             else:
                 tipo_solucion = 'singular'
 
+        # ---------------- MODO SUMA / RESTA ----------------
+        elif modo == 'suma':
+            suma_num = min(max(suma_num, 2), len(LETRAS_SUMA))
+            mats = {}
+            for letra in LETRAS_SUMA[:suma_num]:
+                M = []
+                for i in range(suma_filas):
+                    fila = []
+                    for j in range(suma_cols):
+                        key = f'suma_{letra}_{i}_{j}'
+                        raw = request.form.get(key, '0')
+                        user_inputs[key] = raw
+                        coef_str, _ = extract_coefficient_and_variable(raw)
+                        fila.append(parse_expression(coef_str))
+                    M.append(fila)
+                mats[letra] = M
+            pasos_suma, resultados_suma = suma_resta_con_pasos(mats, suma_expr)
+            pasos.extend(pasos_suma)
+            tipo_solucion = 'suma'
+
     except Exception as e:
         pasos.append(("Error de Entrada / Cálculo", f"Ocurrió un error al procesar la solicitud: {str(e)}", None))
 
@@ -1090,6 +1243,8 @@ def matrices():
         filas=filas, cols=cols, dim_inv=dim_inv,
         filas_a=filas_a, cols_a=cols_a, filas_b=filas_b, cols_b=cols_b,
         dim_solve=dim_solve,
+        suma_filas=suma_filas, suma_cols=suma_cols, suma_num=suma_num, suma_expr=suma_expr,
+        resultados_suma=resultados_suma,
         inputs=user_inputs,
         limite_sistema=limite,
         determinante=determinante,

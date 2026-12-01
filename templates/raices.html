@@ -93,19 +93,12 @@
     .dominio-box .dominio-txt { font: 700 1rem var(--font-mono); padding: 9px 12px; border-radius: 10px; background: var(--c2); color: #fff; overflow-x: auto; }
     .dominio-box .falsas { margin-top: 10px; padding: 9px 12px; border-radius: 10px; background: #ffe3ec; color: #8d0f3a; font-weight: 700; font-size: .93rem; }
     .dominio-box .vacio { color: var(--muted); font-size: .93rem; }
-    .justificacion {
-        margin-top: 18px; padding: 18px 20px; border-radius: 18px;
-        background: #fffdf3; border: 2px solid #f2d675; position: relative;
-    }
-    .justificacion h5 { color: #7a5a00; font-weight: 700; margin-bottom: 10px; }
-    .justificacion p { font-size: 1.05rem; line-height: 1.65; color: #2b2b2b; margin-bottom: 10px; }
-    .justificacion p:last-child { margin-bottom: 0; }
-    .btn-copiar {
-        position: absolute; top: 14px; right: 14px;
-        border: 2px solid #f2d675; background: #fff; color: #7a5a00;
-        border-radius: 10px; padding: 4px 12px; font-weight: 800; font-size: .88rem;
-    }
-    .btn-copiar:hover { background: #fff6cf; }
+    .just-corta { margin-top: 14px; padding: 12px 16px; border-radius: 14px; background: #fff; border: 1px solid var(--line); }
+    .just-corta h6 { color: var(--c2); font-weight: 800; font-size: 1.05rem; margin-bottom: 8px; }
+    .just-corta ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 5px; }
+    .just-corta li { display: grid; grid-template-columns: 170px 1fr; gap: 10px; font-size: .92rem; line-height: 1.4; }
+    .just-corta li b { color: var(--c2); }
+    @media (max-width: 600px) { .just-corta li { grid-template-columns: 1fr; gap: 0; } }
     .input-b-disabled { background-color: #e9eef0 !important; opacity: .65; }
 
     .table-excel { width: 100%; border-collapse: separate; border-spacing: 0; font-family: var(--font-mono); font-size: .9rem; }
@@ -224,9 +217,9 @@
                             {% for r in analisis.restricciones %}<li>{{ r }}</li>{% endfor %}
                         {% endif %}
                     </ul>
-                    <div class="dominio-txt" id="texto-dominio" style="{{ '' if analisis else 'display:none' }}">{{ analisis.dominio if analisis else '' }}</div>
-                    <div class="falsas" id="texto-falsas" style="{{ '' if analisis and analisis.falsas else 'display:none' }}">{% if analisis and analisis.falsas %}⚠ Falsas raíces: en x = {{ analisis.falsas | join(', ') }} la función cambia de signo por una asíntota. Esos puntos NO son raíces: no se pueden usar como extremos ni quedar dentro del intervalo.{% endif %}</div>
-                    <div class="vacio" id="dominio-vacio" style="{{ 'display:none' if analisis else '' }}">Pulsa <b>Revisar dominio</b> o <b>Sugerir intervalos</b>: se identifican los denominadores, logaritmos, radicales y tangentes, y los puntos donde NO se puede evaluar f(x).</div>
+                    <div class="dominio-txt" id="texto-dominio"{% if not analisis %} style="display:none"{% endif %}>{{ analisis.dominio if analisis else '' }}</div>
+                    <div class="falsas" id="texto-falsas"{% if not (analisis and analisis.falsas) %} style="display:none"{% endif %}>{% if analisis and analisis.falsas %}⚠ Falsas raíces: en x = {{ analisis.falsas | join(', ') }} la función cambia de signo por una asíntota. Esos puntos NO son raíces: no se pueden usar como extremos ni quedar dentro del intervalo.{% endif %}</div>
+                    <div class="vacio" id="dominio-vacio"{% if analisis %} style="display:none"{% endif %}>Pulsa <b>Revisar dominio</b> o <b>Sugerir intervalos</b>: se identifican los denominadores, logaritmos, radicales y tangentes, y los puntos donde NO se puede evaluar f(x).</div>
                 </div>
             </div>
 
@@ -341,7 +334,7 @@
                 </thead>
                 <tbody>
                     {% for fila in tabla %}
-                    <tr style="animation-delay: {{ [loop.index0 * 0.03, 0.6] | min }}s;">
+                    <tr>
                         <td style="text-align: center; font-weight: bold;">{{ fila.it }}</td>
                         {% if metodo == 'newton' %}
                             <td>{{ "%.8f"|format(fila.x_k) }}</td>
@@ -408,26 +401,14 @@
                 <b>Error Absoluto Final = {% if tabla[-1].error_abs is not none %}{{ "%.8f"|format(tabla[-1].error_abs) }}{% else %}—{% endif %}</b>
             </p>
 
-            {% if interpretacion %}
-                <p class="mb-1 fs-6 text-dark">
-                    <b>Función interpretada:</b>
-                    <code class="bg-white p-1 rounded">f(x) = {{ interpretacion }}</code>
-                </p>
-            {% endif %}
-            {% if derivada_tex %}
-                <p class="mb-0 fs-6 text-dark">
-                    <b>Derivada analítica:</b>
-                    <code class="bg-white p-1 rounded">f'(x) = {{ derivada_tex }}</code>
-                </p>
-            {% endif %}
-
-            {% if justificacion %}
-            <div class="justificacion" id="justificacion">
-                <button type="button" class="btn-copiar" onclick="copiarJustificacion(this)">📋 Copiar</button>
-                <h5>📝 Conclusión y justificación para el examen</h5>
-                {% for seccion in justificacion %}
-                    <p><b>{{ seccion.titulo }}{% if not seccion.titulo.endswith('?') %}.{% endif %}</b> {{ seccion.texto }}</p>
-                {% endfor %}
+            {% if just_corta %}
+            <div class="just-corta">
+                <h6>✏️ Justificación</h6>
+                <ul>
+                    {% for p in just_corta %}
+                        <li><b>{{ p.titulo }}</b><span>{{ p.texto }}</span></li>
+                    {% endfor %}
+                </ul>
             </div>
             {% endif %}
         </div>
@@ -730,21 +711,10 @@
         inputA.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
 
-    function copiarJustificacion(btn) {
-        const texto = [...document.querySelectorAll('#justificacion p')].map(p => p.innerText).join('\n\n');
-        const listo = () => { btn.textContent = '✔ Copiado'; setTimeout(() => btn.textContent = '📋 Copiar', 1800); };
-        if (navigator.clipboard && window.isSecureContext) {
-            navigator.clipboard.writeText(texto).then(listo).catch(() => copiaManual(texto, listo));
-        } else {
-            copiaManual(texto, listo);
-        }
-    }
-    function copiaManual(texto, listo) {
-        const t = document.createElement('textarea');
-        t.value = texto; document.body.appendChild(t); t.select();
-        try { document.execCommand('copy'); listo(); } catch (e) {}
-        t.remove();
-    }
+    // Las filas de la tabla aparecen una tras otra
+    document.querySelectorAll('.table-excel tbody tr').forEach((tr, i) => {
+        tr.style.animationDelay = Math.min(i * 0.03, 0.6) + 's';
+    });
 
     // --- CARGA INICIAL ---
     document.addEventListener('DOMContentLoaded', () => {

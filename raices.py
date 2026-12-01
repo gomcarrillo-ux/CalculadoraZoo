@@ -1948,6 +1948,131 @@ def raices_sugerir():
         return jsonify(ok=False, error=str(e))
 
 
+# ============================================================
+# JUSTIFICACIÓN CORTA (puntos breves para mostrar en pantalla)
+# ============================================================
+def justificacion_corta(f, df, metodo, a, b, raiz, tabla, tol, an=None):
+    """Lista de puntos cortos {'titulo', 'texto'}: dominio, valores iniciales,
+    método, raíz, convergencia y comprobación."""
+    puntos = []
+    cerrado = metodo in ('biseccion', 'regla_falsa')
+    polos = an['polos'] if an else []
+
+    # 1) Dominio
+    if an and an.get('restricciones'):
+        dom = re.sub(r'\s*\(revisado en[^)]*\)', '', an['dominio']).strip()
+        puntos.append({'titulo': 'Dominio', 'texto': dom})
+    else:
+        puntos.append({'titulo': 'Dominio', 'texto': 'f está definida y es continua en todo ℝ.'})
+
+    # 2) Intervalo o valores iniciales
+    if cerrado:
+        A, B = _fmt(min(a, b)), _fmt(max(a, b))
+        fa, fb = _evaluar(f, min(a, b)), _evaluar(f, max(a, b))
+        if _es_cero(f, min(a, b)) or _es_cero(f, max(a, b)):
+            x0 = A if _es_cero(f, min(a, b)) else B
+            puntos.append({'titulo': f'Intervalo [{A}, {B}]',
+                           'texto': f'f({x0}) = 0: un extremo ya es la raíz. No hay cambio de signo, '
+                                    f'así que no aplica Bolzano; la raíz se comprueba directamente.'})
+        elif fa is not None and fb is not None:
+            puntos.append({'titulo': f'Intervalo [{A}, {B}]',
+                           'texto': f'f({A}) = {_fmt(fa)} y f({B}) = {_fmt(fb)}: cambio de signo, '
+                                    f'hay una raíz en ({A}, {B}) por Bolzano.'})
+    elif metodo == 'newton':
+        X0 = _fmt(a)
+        fx0, dfx0, f2 = _evaluar(f, a), _evaluar(df, a), _segunda_derivada(f, a)
+        if dfx0 is not None:
+            texto = f"f′({X0}) = {_fmt(dfx0)} ≠ 0"
+            if fx0 is not None and f2 is not None:
+                texto += ("; f(x₀)·f″(x₀) > 0, cumple la condición de Fourier." if fx0 * f2 > 0
+                          else "; no cumple la condición de Fourier, pero el método convergió.")
+            puntos.append({'titulo': f'Valor inicial x₀ = {X0}', 'texto': texto})
+    elif metodo == 'secante':
+        X0, X1 = _fmt(a), _fmt(b)
+        f0, f1 = _evaluar(f, a), _evaluar(f, b)
+        if f0 is not None and f1 is not None:
+            texto = f"f({X0}) = {_fmt(f0)} y f({X1}) = {_fmt(f1)}"
+            texto += (": tienen signos opuestos (encierran la raíz)." if f0 * f1 < 0
+                      else ": son distintos, la primera secante no es horizontal.")
+            puntos.append({'titulo': f'Valores iniciales x₀ = {X0}, x₁ = {X1}', 'texto': texto})
+
+    # 3) Por qué el método
+    porque = {
+        'biseccion': 'Bisección: método cerrado, converge siempre que haya cambio de signo.',
+        'regla_falsa': 'Falsa posición (regla falsa): método cerrado, usa la recta entre (a, f(a)) y (b, f(b)).',
+        'newton': 'Newton-Raphson: converge muy rápido (orden 2) si f′(x₀) ≠ 0.',
+        'secante': 'Secante: no necesita derivada y converge rápido (orden ≈ 1.618).',
+    }
+    if metodo in porque:
+        puntos.append({'titulo': 'Método', 'texto': porque[metodo]})
+
+    # 4) Raíz encontrada
+    if raiz is not None:
+        if abs(raiz) < 1e-9:
+            texto = "x = 0"
+        else:
+            texto = f"x ≈ {raiz:.8f} ({'positiva' if raiz > 0 else 'negativa'})"
+        try:
+            todas = [r for r in _raices_aproximadas(f, -10.0, 10.0)
+                     if not any(abs(r - p) < 1e-6 for p in polos)]
+        except Exception:
+            todas = []
+        if len(todas) > 1:
+            texto += (f". La ecuación tiene {len(todas)} raíces en [−10, 10]: "
+                      + ", ".join(f"{r:.4f}" for r in todas[:6]))
+        elif len(todas) == 1:
+            texto += ". Es la única raíz real."
+        puntos.append({'titulo': 'Raíz', 'texto': texto})
+
+    # 5) Convergencia
+    if tabla:
+        ea = [fila['error_abs'] for fila in tabla]
+        n = len(tabla)
+        fr = _evaluar(f, raiz) if raiz is not None else None
+        if ea[-1] >= tol and fr is not None and abs(fr) < 1e-12:
+            texto = f"Se detuvo en la iteración {n} porque f(x) = 0 exactamente."
+        elif metodo == 'biseccion':
+            ancho = abs(b - a)
+            texto = f"Ea se reduce a la mitad en cada iteración ({n} iteraciones"
+            if ancho > 0 and tol > 0:
+                texto += f"; teoría: n > log₂({_fmt(ancho)}/{_cientifica(tol)}) = {math.log2(ancho / tol):.2f}"
+            texto += ")."
+        else:
+            PISO = 1e-13
+            ordenes = []
+            for k in range(2, n):
+                if min(ea[k], ea[k - 1], ea[k - 2]) > PISO and ea[k - 1] != ea[k - 2]:
+                    try:
+                        ordenes.append(math.log(ea[k] / ea[k - 1]) / math.log(ea[k - 1] / ea[k - 2]))
+                    except (ValueError, ZeroDivisionError):
+                        pass
+            if metodo == 'regla_falsa':
+                razones = [ea[k] / ea[k - 1] for k in range(2, n) if ea[k - 1] > PISO]
+                texto = (f"Ea_k / Ea_(k−1) ≈ {razones[-1]:.4f} (casi constante): convergencia lineal, {n} iteraciones."
+                         if razones else f"Convergió en {n} iteraciones.")
+            elif ordenes:
+                teo = '2' if metodo == 'newton' else '1.618'
+                texto = f"Orden observado p ≈ {ordenes[-1]:.2f} (teórico {teo}), {n} iteraciones."
+            else:
+                texto = f"Convergió en {n} iteraciones."
+        texto = f"Ea final = {_cientifica(ea[-1])} < {_cientifica(tol)}. " + texto if ea[-1] < tol else texto
+        puntos.append({'titulo': 'Convergencia', 'texto': texto})
+
+    # 6) Comprobación
+    if raiz is not None:
+        fr = _evaluar(f, raiz)
+        if fr is not None:
+            xr = "0" if abs(raiz) < 1e-9 else f"{raiz:.8f}"
+            if fr == 0:
+                texto = f"f({xr}) = 0 exactamente."
+            elif abs(fr) <= 1e-4:
+                texto = f"f({xr}) ≈ {_cientifica(fr)} ≈ 0"
+            else:
+                texto = f"f({xr}) ≈ {_cientifica(fr)}, pequeño (el método para cuando Ea < tol en x)."
+            puntos.append({'titulo': 'Comprobación', 'texto': texto})
+    return puntos
+
+
 @bp_raices.route('/raices', methods=['GET', 'POST'])
 def raices():
     def_ecuacion = "x⁴ - 5x³ + 0.5x² - 11x + 10"
@@ -1984,6 +2109,7 @@ def raices():
     raiz_hallada, error = None, None
     derivada_tex, interpretacion = "", ""
     justificacion = []
+    just_corta = []
     analisis, asintotas, polos = None, [], []
 
     try:
@@ -2053,6 +2179,10 @@ def raices():
                     + f"Durante las {len(tabla)} iteraciones el método evaluó f solo en puntos del dominio "
                       f"(ningún denominador cero ni radicando o argumento de logaritmo no permitido).")}
                 justificacion = [seccion] + [x for x in justificacion if x['titulo'] != 'Dominio de la función']
+            try:
+                just_corta = justificacion_corta(f, df, metodo, a_val, b_val, raiz_hallada, tabla, tol_val, an)
+            except Exception:
+                just_corta = []
 
     except PuntoProhibido as e:
         error = f"🚧 Punto prohibido: {e}"
@@ -2073,6 +2203,6 @@ def raices():
         tabla=tabla, pasos=pasos, raiz_hallada=raiz_hallada,
         raices_secante=raices_secante, error=error,
         puntos_grafica=puntos_grafica, derivada_tex=derivada_tex,
-        interpretacion=interpretacion, justificacion=justificacion,
+        interpretacion=interpretacion, justificacion=justificacion, just_corta=just_corta,
         analisis=analisis, asintotas=asintotas,
     )
