@@ -1,0 +1,118 @@
+{% extends 'base.html' %}
+{% import '_zoo.html' as zoo with context %}
+{% set tema = 'desierto' %}
+{% set modulo = 'romanos' %}
+{% set loader_img = 'cam.gif' %}
+{% set loader_txt = 'El camello cruza el desierto con tu número…' %}
+
+{% block title %}Recinto 4 · Números Romanos · Calculadora Z00{% endblock %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/contrib/auto-render.min.js"
+        onload="renderMathInElement(document.body, {delimiters: [ {left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false} ]});"></script>
+{% endblock %}
+
+{% block styles %}
+<style>
+    .steps-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; align-items: center; }
+    .side-img { width: 100%; max-width: 240px; margin: 0 auto; display: block; animation: zoo-float 5s ease-in-out infinite; }
+    .results-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 10px; }
+    .result-card {
+        display: flex; align-items: center; justify-content: space-between; gap: 10px;
+        padding: 18px 22px; border-radius: 20px; text-align: left;
+        background: linear-gradient(160deg, #fff, var(--soft));
+        border: 2px solid var(--line);
+        animation: zoo-pop .6s var(--ease-bounce) both;
+        transition: transform .3s var(--ease-bounce);
+    }
+    .result-card:hover { transform: translateY(-4px) rotate(-.6deg); }
+    .result-card:nth-child(2) { animation-delay: .12s; }
+    .result-card h3 { margin: 0 0 4px; font-size: .85rem; color: var(--c1); text-transform: uppercase; letter-spacing: 1.5px; font-family: var(--font-body); font-weight: 800; }
+    .result-card p { margin: 0; font: 700 2rem var(--font-display); color: var(--ink); letter-spacing: 2px; word-break: break-all; }
+    .result-icon-img { max-height: 84px; max-width: 120px; object-fit: contain; }
+    @media (max-width: 768px) { .steps-grid, .results-grid { grid-template-columns: 1fr; } }
+    .modo-toggle label { cursor: pointer; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="zoo-wrap" style="max-width: 980px;">
+    {{ zoo.volver() }}
+
+    {{ zoo.hero('04', 'Bioma desértico', 'Recinto de Números Romanos',
+                'Conversor de números romanos y arábigos paso a paso, entre serpientes y camellos.',
+                'zoo/ser1.png', 'zoo/cam2.png', '🐍 🏜️ 🐫') }}
+
+    <div class="zoo-card accent zoo-reveal">
+        <form method="POST" action="/romanos" data-zoo-loader>
+            <div class="row g-3 align-items-end">
+                <div class="col-md-5">
+                    <label for="modo" class="form-label">Modo de conversión</label>
+                    <select name="modo" id="modo" class="form-select form-select-lg fw-bold">
+                        <option value="arabico_a_romano" {% if modo == 'arabico_a_romano' %}selected{% endif %}>Arábigo ➔ Romano</option>
+                        <option value="romano_a_arabico" {% if modo == 'romano_a_arabico' %}selected{% endif %}>Romano ➔ Arábigo</option>
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label for="numero" class="form-label">Valor a convertir</label>
+                    <input type="text" name="numero" id="numero" class="form-control form-control-lg fw-bold" placeholder="Ej. 2024 o MMXXIV" value="{{ numero if numero else '' }}" required>
+                </div>
+                <div class="col-md-3">
+                    <button type="submit" class="btn-zoo"><span class="ico">🐫</span> Convertir</button>
+                </div>
+            </div>
+        </form>
+    </div>
+
+    {% if error or pasos or resultados %}
+    <div id="zoo-resultados" data-zoo-scroll></div>
+    {% endif %}
+
+    {% if error %}
+        <div class="zoo-alert" role="alert"><span class="ico">⚠️</span><div><strong>Error:</strong> {{ error|safe }}</div></div>
+    {% endif %}
+
+    {% if pasos %}
+    <section class="zoo-card zoo-reveal">
+        {{ zoo.card_head('Pasos del procedimiento', 'cam.gif', 'El camello avanza símbolo por símbolo') }}
+        <div class="steps-grid">
+            <div class="zoo-steps">
+                {% for titulo, explicacion in pasos %}
+                <div class="paso-box">
+                    <h5>{{ titulo }}</h5>
+                    <div style="font-size: .98rem;">{{ explicacion|safe }}</div>
+                </div>
+                {% endfor %}
+            </div>
+            <div>
+                <img src="{{ url_for('static', filename='zoo/cam1.png') }}" alt="Camello del desierto" class="side-img" data-zoo-jump>
+            </div>
+        </div>
+    </section>
+    {% endif %}
+
+    {% if resultados %}
+    <section class="zoo-card zoo-result zoo-reveal">
+        <img src="{{ url_for('static', filename='ser.gif') }}" alt="Encantador de serpientes" class="zoo-result-img mx-auto d-block mb-2" style="max-height: 120px;" data-zoo-jump>
+        <h2>Resultados obtenidos</h2>
+        <div class="results-grid">
+            {% for clave, valor in resultados.items() %}
+            <div class="result-card">
+                <div>
+                    <h3>{{ clave }}</h3>
+                    <p>{{ valor }}</p>
+                </div>
+                {% if loop.first %}
+                    <img src="{{ url_for('static', filename='zoo/ser2.png') }}" alt="Serpiente" class="result-icon-img" data-zoo-jump>
+                {% else %}
+                    <img src="{{ url_for('static', filename='zoo/cam2.png') }}" alt="Camello" class="result-icon-img" data-zoo-jump>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+</div>
+{% endblock %}

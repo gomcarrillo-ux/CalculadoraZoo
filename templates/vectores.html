@@ -1,0 +1,239 @@
+{% extends 'base.html' %}
+{% import '_zoo.html' as zoo with context %}
+{% set tema = 'tropical' %}
+{% set modulo = 'vectores' %}
+{% set loader_img = 'capiw.gif' %}
+{% set loader_txt = 'La capibara está procesando los vectores…' %}
+
+{% block title %}Recinto 2 · Vectores · Calculadora Z00{% endblock %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/contrib/auto-render.min.js"
+        onload="renderMathInElement(document.body, {delimiters: [ {left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false} ]});"></script>
+{% endblock %}
+
+{% block styles %}
+<style>
+    .grid-row input { width: 90px; }
+    #grid-container h6 { color: var(--c2) !important; font-weight: 800; }
+    #grid-container .grid-row span { color: var(--c2) !important; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="zoo-wrap">
+    {{ zoo.volver() }}
+
+    {{ zoo.hero('02', 'Bioma tropical', 'Recinto de Vectores',
+                'Combinación lineal, independencia lineal, linealidad y producto escalar, explicados por las capibaras.',
+                'zoo/capii.png', 'zoo/capid.png', '🌴 📐 🦦') }}
+
+    <div class="zoo-card accent zoo-reveal">
+        <form method="POST" id="form-magia" data-zoo-loader>
+            <div class="mb-4">
+                <label class="fw-bold mb-1">Operación o propiedad a evaluar:</label>
+                <select name="metodo" id="metodo" class="form-select form-select-lg fw-bold" onchange="generarGrid()">
+                    <option value="comb_lineal" {% if metodo == 'comb_lineal' %}selected{% endif %}>1. ¿Es b combinación lineal de los vectores v1...vk?</option>
+                    <option value="independencia" {% if metodo == 'independencia' %}selected{% endif %}>2. Independencia Lineal de {v1, v2, ..., vk}</option>
+                    <option value="vec_auv" {% if metodo == 'vec_auv' %}selected{% endif %}>3. Propiedad de Linealidad: A(u + v)</option>
+                    <option value="vec_au_av" {% if metodo == 'vec_au_av' %}selected{% endif %}>4. Propiedad de Linealidad: Au + Av</option>
+                    <option value="mult_escalar" {% if metodo == 'mult_escalar' %}selected{% endif %}>5. Producto de un Escalar por un Vector: c · v</option>
+                </select>
+            </div>
+
+            <div class="row g-3 mb-4">
+                <div class="col-md-6" id="box-filas">
+                    <label class="fw-bold">Dimensión del vector / Filas (m):</label>
+                    <input type="number" name="filas" id="filas" class="form-control" value="{{ filas or 3 }}" min="1" max="10" onchange="generarGrid()">
+                </div>
+                <div class="col-md-6" id="box-cols">
+                    <label class="fw-bold">Cantidad de vectores (Columnas k):</label>
+                    <input type="number" name="cols" id="cols" class="form-control" value="{{ cols or 2 }}" min="1" max="5" onchange="generarGrid()">
+                </div>
+            </div>
+
+            <div class="zoo-grid-wrap mb-4"><div id="grid-container" class="zoo-panel"></div></div>
+
+            <button type="submit" class="btn-zoo"><span class="ico">🌴</span> Calcular</button>
+        </form>
+    </div>
+
+    {% if pasos or conclusion or resultados %}
+    <div id="zoo-resultados" data-zoo-scroll></div>
+    {% endif %}
+
+    {% if pasos %}
+        <div class="zoo-card zoo-reveal">
+            {{ zoo.card_head('Procedimiento paso a paso', 'capiw.gif', 'La capibara toma su té y resuelve con calma') }}
+            <div class="zoo-steps">
+            {% for titulo, explicacion, matriz in pasos %}
+                <div class="paso-box">
+                    <h5>{{ titulo }}</h5>
+                    <p class="mb-2" style="color: var(--muted);">{{ explicacion | safe }}</p>
+                    {% if matriz %}
+                        <div class="fs-5 text-center text-dark overflow-auto">
+                            $${{ matriz }}$$
+                        </div>
+                    {% endif %}
+                </div>
+            {% endfor %}
+            </div>
+        </div>
+    {% endif %}
+
+    {% if conclusion %}
+        <div class="text-center mt-4">
+            {% if conclusion == 'combinacion_unica' %}
+                <span class="zoo-verdict ok">✔ b SÍ es combinación lineal (Solución única)</span>
+            {% elif conclusion == 'combinacion_infinita' %}
+                <span class="zoo-verdict ok">✔ b SÍ es combinación lineal (Infinitas combinaciones)</span>
+            {% elif conclusion == 'no_combinacion' %}
+                <span class="zoo-verdict bad">✘ b NO es combinación lineal</span>
+            {% elif conclusion == 'independiente' %}
+                <span class="zoo-verdict ok">✔ Conjunto Linealmente Independiente (L.I.)</span>
+            {% elif conclusion == 'dependiente' %}
+                <span class="zoo-verdict warn">⚠ Conjunto Linealmente Dependiente (L.D.)</span>
+            {% endif %}
+        </div>
+    {% endif %}
+
+    {% if resultados %}
+        <div class="zoo-card zoo-result zoo-reveal">
+            <img src="{{ url_for('static', filename='capi.gif') }}" class="zoo-result-img mx-auto d-block mb-2" alt="Resultado" data-zoo-jump>
+            <h2>Resultado Final</h2>
+            <div class="zoo-chips">
+                {% for i in range(resultados|length) %}
+                    <div class="zoo-chip">${{ nombres_vars[i] }} = {{ resultados[i] }}$</div>
+                {% endfor %}
+            </div>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const numFilas = document.getElementById('filas');
+    const numCols = document.getElementById('cols');
+    const boxCols = document.getElementById('box-cols');
+    const gridContainer = document.getElementById('grid-container');
+
+    function crearInput(nombre, claseExtra, placeholder = "") {
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.name = nombre;
+        input.className = claseExtra;
+        input.required = true;
+        input.value = "0";
+        if (placeholder) input.placeholder = placeholder;
+        return input;
+    }
+
+    function generarGrid() {
+        gridContainer.innerHTML = "";
+        const metodo = document.getElementById('metodo').value;
+        const filas = parseInt(numFilas.value) || 3;
+        const cols = parseInt(numCols.value) || 2;
+
+        if (metodo === 'mult_escalar') {
+            boxCols.style.display = 'none';
+
+            const titleScalar = document.createElement('h6');
+            titleScalar.className = 'text-center text-secondary fw-bold mt-2';
+            titleScalar.innerText = 'Escalar c (Número o Expresión)';
+            gridContainer.appendChild(titleScalar);
+
+            const scalarRow = document.createElement('div');
+            scalarRow.className = 'grid-row align-items-center mb-3';
+            const scalarInput = crearInput('escalar', 'gauss-val result-cell');
+            scalarInput.value = "2";
+            scalarRow.appendChild(scalarInput);
+            gridContainer.appendChild(scalarRow);
+
+            const titleVec = document.createElement('h6');
+            titleVec.className = 'text-center text-secondary fw-bold mt-3';
+            titleVec.innerText = `Vector v (Dimensión ${filas})`;
+            gridContainer.appendChild(titleVec);
+
+            for (let i = 0; i < filas; i++) {
+                const rowDiv = document.createElement('div');
+                rowDiv.className = 'grid-row align-items-center';
+                const compInput = crearInput(`v_${i}`, 'gauss-val');
+                if (i === 0) compInput.value = "30.2";
+                else if (i === 1) compInput.value = "6400";
+                else if (i === 2) compInput.value = "360";
+                rowDiv.appendChild(compInput);
+                gridContainer.appendChild(rowDiv);
+            }
+
+        } else {
+            boxCols.style.display = 'block';
+
+            if (metodo === 'comb_lineal') {
+                for (let i = 0; i < filas; i++) {
+                    const rowDiv = document.createElement('div');
+                    rowDiv.className = 'grid-row align-items-center';
+                    for (let j = 0; j < cols; j++) {
+                        rowDiv.appendChild(crearInput(`v_${i}_${j}`, 'gauss-val'));
+                    }
+                    const sep = document.createElement('span');
+                    sep.innerHTML = ' = ';
+                    sep.className = 'fw-bold text-secondary mx-2 align-self-center fs-4';
+                    rowDiv.appendChild(sep);
+                    rowDiv.appendChild(crearInput(`b_${i}`, 'gauss-val result-cell'));
+                    gridContainer.appendChild(rowDiv);
+                }
+            } else if (metodo === 'independencia') {
+                for (let i = 0; i < filas; i++) {
+                    const rowDiv = document.createElement('div');
+                    rowDiv.className = 'grid-row align-items-center';
+                    for (let j = 0; j < cols; j++) {
+                        rowDiv.appendChild(crearInput(`v_${i}_${j}`, 'gauss-val'));
+                    }
+                    gridContainer.appendChild(rowDiv);
+                }
+            } else if (metodo === 'vec_auv' || metodo === 'vec_au_av') {
+                const titleA = document.createElement('h6');
+                titleA.className = 'text-center text-secondary fw-bold mt-2';
+                titleA.innerText = 'Matriz A (' + filas + 'x' + cols + ')';
+                gridContainer.appendChild(titleA);
+
+                for (let i = 0; i < filas; i++) {
+                    const rowDiv = document.createElement('div');
+                    rowDiv.className = 'grid-row align-items-center';
+                    for (let j = 0; j < cols; j++) {
+                        rowDiv.appendChild(crearInput(`a_${i}_${j}`, 'gauss-val'));
+                    }
+                    gridContainer.appendChild(rowDiv);
+                }
+
+                const titleUV = document.createElement('h6');
+                titleUV.className = 'text-center text-secondary fw-bold mt-3';
+                titleUV.innerText = 'Vectores u y v (Dimensión ' + cols + ')';
+                gridContainer.appendChild(titleUV);
+
+                for (let j = 0; j < cols; j++) {
+                    const rowDiv = document.createElement('div');
+                    rowDiv.className = 'grid-row align-items-center';
+                    const uLabel = document.createElement('span');
+                    uLabel.className = 'fw-bold me-2 text-secondary';
+                    uLabel.innerText = `u[${j+1}]:`;
+                    rowDiv.appendChild(uLabel);
+                    rowDiv.appendChild(crearInput(`u_${j}`, 'gauss-val'));
+
+                    const vLabel = document.createElement('span');
+                    vLabel.className = 'fw-bold ms-3 me-2 text-secondary';
+                    vLabel.innerText = `v[${j+1}]:`;
+                    rowDiv.appendChild(vLabel);
+                    rowDiv.appendChild(crearInput(`v_${j}`, 'gauss-val'));
+                    gridContainer.appendChild(rowDiv);
+                }
+            }
+        }
+    }
+
+    generarGrid();
+</script>
+{% endblock %}

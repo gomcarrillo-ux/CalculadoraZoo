@@ -1,0 +1,678 @@
+{% extends 'base.html' %}
+{% import '_zoo.html' as zoo with context %}
+{% set tema = 'magia' %}
+{% set modulo = 'matrices' %}
+{% set loader_img = 'conejitojapi.gif' %}
+{% set loader_txt = 'El conejo está sacando el procedimiento del sombrero…' %}
+
+{% block title %}Recinto 1 · Matrices · Calculadora Z00{% endblock %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/contrib/auto-render.min.js"
+        onload="renderMathInElement(document.body, {delimiters: [ {left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false} ]});"></script>
+{% endblock %}
+
+{% block styles %}
+<style>
+    .capacidad {
+        display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 18px;
+        margin-top: 16px; padding: 10px 16px; border-radius: 16px;
+        background: rgba(255,255,255,.7); border: 1px solid var(--line);
+        font-size: .88rem; color: var(--muted); font-weight: 700;
+    }
+    .capacidad b { color: var(--c2); }
+    .det-box {
+        text-align: center; padding: 20px;
+        background: linear-gradient(135deg, var(--soft), #fff);
+    }
+    .det-box .valor { font-size: 1.8rem; margin: 6px 0; }
+    .teorema-item, .prop-item {
+        display: flex; align-items: center; gap: 10px;
+        padding: 10px 14px; border-radius: 14px; margin-bottom: 10px;
+        background: #fafafa; border: 1px solid #eee; border-left: 5px solid #ccc;
+        transition: transform .25s var(--ease-bounce);
+    }
+    .teorema-item:hover, .prop-item:hover { transform: translateX(4px); }
+    .teorema-item.cumple, .prop-item.cumple { border-left-color: #2fa35a; background: #f1faf3; }
+    .teorema-item.no-cumple { border-left-color: #e04646; background: #fff3f3; }
+    .prop-item.info { border-left-color: #3f7fe0; background: #eef4ff; }
+    .teorema-letra {
+        flex: 0 0 auto; width: 30px; height: 30px; border-radius: 10px;
+        display: grid; place-items: center;
+        font-weight: 800; color: #fff; background: var(--c1);
+    }
+    .teorema-item .texto { flex: 1; }
+    .mark { flex: 0 0 auto; font-weight: 800; border-radius: 999px; padding: 3px 10px; font-size: .8rem; }
+    .mark.ok { background: #d8f3e0; color: #146c34; }
+    .mark.no { background: #ffdede; color: #a01818; }
+    .mark.inf { background: #dde8ff; color: #1747a6; }
+    .titulo-matriz { font-weight: 700; color: var(--c2); margin-bottom: 10px; }
+    /* Celdas más anchas para que se lean fracciones como -(1/3)w o 253/120 */
+    .grid-row input { width: 104px; font-size: 1rem; padding: 0 6px; }
+    .pegar-box {
+        margin-bottom: 22px; padding: 16px 18px; border-radius: 18px;
+        background: linear-gradient(135deg, var(--soft), #fff);
+        border: 2px dashed var(--c1);
+    }
+    .pegar-box .titulo { font: 700 1.05rem var(--font-display); color: var(--c2); margin-bottom: 4px; }
+    .pegar-box .ayuda { font-size: .9rem; color: var(--muted); margin-bottom: 10px; }
+    .pegar-box textarea {
+        width: 100%; min-height: 120px; resize: vertical;
+        font: 600 1rem/1.55 var(--font-mono); color: var(--ink);
+        border: 2px solid var(--line); border-radius: 14px; padding: 10px 14px; background: #fff;
+    }
+    .pegar-box textarea:focus { outline: none; border-color: var(--c1); box-shadow: 0 0 0 5px var(--glow); }
+    .pegar-acciones { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 10px; }
+    .btn-pegar {
+        border: none; border-radius: 12px; padding: 10px 18px;
+        font: 700 1rem var(--font-display); color: #fff;
+        background: linear-gradient(135deg, var(--c3), var(--c1));
+        box-shadow: 0 4px 0 var(--c2); transition: transform .15s, box-shadow .15s;
+    }
+    .btn-pegar:hover { transform: translateY(-2px); }
+    .btn-pegar:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--c2); }
+    .btn-limpiar { border: 2px solid var(--line); background: #fff; color: var(--c2); border-radius: 12px; padding: 8px 14px; font-weight: 800; }
+    .pegar-estado { font-weight: 700; font-size: .92rem; }
+    .pegar-estado.ok { color: #157a3c; }
+    .pegar-estado.mal { color: #b42318; }
+    .zoo-hint code { color: var(--c2); background: #fff; padding: 1px 6px; border-radius: 6px; font-weight: 700; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="zoo-wrap">
+    {{ zoo.volver() }}
+
+    {{ zoo.hero('01', 'Bioma mágico', 'Recinto de Matrices',
+                'Selecciona un procedimiento algebraico y deja que el conejo mago lo resuelva paso a paso.',
+                'zoo/conejito1.png', 'zoo/conejito2.png', '🎩 ✨ 🪄') }}
+
+    <!-- CAPACIDAD DE LA COMPUTADORA -->
+    {% if limite_sistema %}
+    <div class="capacidad zoo-reveal">
+        <span>💻 <b>Capacidad del sistema</b></span>
+        <span>RAM disponible: <b>{{ limite_sistema.ram_disponible_mb }}</b> / {{ limite_sistema.ram_total_gb }}</span>
+        <span>Matriz máxima estimada: <b>{{ limite_sistema.max_dim }}</b> ({{ limite_sistema.max_elementos }} celdas)</span>
+    </div>
+    {% endif %}
+
+    <!-- Pestañas de selección de modo -->
+    <ul class="nav zoo-tabs zoo-reveal" id="pills-tab" role="tablist">
+        <li class="nav-item">
+            <button type="button" class="nav-link {{ 'active' if modo == 'gauss' else '' }}" onclick="cambiarModo('gauss')">🧮 Gauss-Jordan</button>
+        </li>
+        <li class="nav-item">
+            <button type="button" class="nav-link {{ 'active' if modo == 'inversa' else '' }}" onclick="cambiarModo('inversa')">🔄 Inversa $A^{-1}$</button>
+        </li>
+        <li class="nav-item">
+            <button type="button" class="nav-link {{ 'active' if modo == 'multiplicacion' else '' }}" onclick="cambiarModo('multiplicacion')">✖️ Multiplicación</button>
+        </li>
+        <li class="nav-item">
+            <button type="button" class="nav-link {{ 'active' if modo == 'resolver_inversa' else '' }}" onclick="cambiarModo('resolver_inversa')">🎯 Resolver $Ax=b$</button>
+        </li>
+    </ul>
+
+    <div class="zoo-card accent zoo-reveal">
+        <form method="POST" id="form-matrices" data-zoo-loader>
+            <input type="hidden" name="modo" id="modo-input" value="{{ modo or 'gauss' }}">
+
+            <!-- PANEL 1: GAUSS-JORDAN -->
+            <div id="panel-gauss" class="zoo-panel" style="display: none;">
+                <div class="pegar-box">
+                    <div class="titulo">⚡ Opción rápida: pega o escribe las ecuaciones</div>
+                    <div class="ayuda">Una ecuación por línea, tal como vienen en el ejercicio. La calculadora detecta las incógnitas y llena la cuadrícula sola.</div>
+                    <textarea id="pegar-gauss" spellcheck="false" placeholder="0.5x - 0.75y + 2z - (1/3)w = 181/60
+1.5x + y - 2.5z + (2/3)w = -0.75
+-x + 0.5y + (3/4)z - 2w = 7/30
+(2/3)x - 2y + 0.5z + 1.25w = 253/120"></textarea>
+                    <div class="pegar-acciones">
+                        <button type="button" class="btn-pegar" onclick="cargarSistema('pegar-gauss', 'gauss')">📋 Cargar ecuaciones</button>
+                        <button type="button" class="btn-limpiar" onclick="limpiarPegado('pegar-gauss')">Borrar</button>
+                        <span class="pegar-estado" id="pegar-gauss-estado"></span>
+                    </div>
+                </div>
+                <div class="row g-3 mb-4">
+                    <div class="col-md-6">
+                        <label class="fw-bold">Ecuaciones (filas m):</label>
+                        <input type="number" name="filas" id="filas" class="form-control" value="{{ filas or 2 }}" min="2" max="8" onchange="generarGridGauss()">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="fw-bold">Variables (columnas n):</label>
+                        <input type="number" name="cols" id="cols" class="form-control" value="{{ cols or 2 }}" min="2" max="8" onchange="generarGridGauss()">
+                    </div>
+                </div>
+                <div class="zoo-grid-wrap mb-3"><div id="grid-gauss" class="zoo-matrix-frame"></div></div>
+                <div class="zoo-hint mb-2"><span>✏️</span><span>Puedes mezclar enteros, decimales y fracciones en el mismo ejercicio:
+                    <code>3</code> <code>-0.75y</code> <code>1/3</code> <code>-(1/3)w</code> <code>(2/3)z</code> <code>181/60</code> <code>1 1/2</code>.
+                    Los cálculos se hacen con fracciones exactas.</span></div>
+            </div>
+
+            <!-- PANEL 2: MATRIZ INVERSA -->
+            <div id="panel-inversa" class="zoo-panel" style="display: none;">
+                <div class="pegar-box">
+                    <div class="titulo">⚡ Opción rápida: pega la matriz</div>
+                    <div class="ayuda">Una fila por línea, con los números separados por espacios. Los corchetes [ ] se ignoran.</div>
+                    <textarea id="pegar-inversa" spellcheck="false" placeholder="[ -4 5 -4 5 ]
+[ -3 3 -1 3 ]
+[ -3 5 1 -1 ]
+[ 1 -4 -1 -3 ]"></textarea>
+                    <div class="pegar-acciones">
+                        <button type="button" class="btn-pegar" onclick="cargarMatriz()">📋 Cargar matriz</button>
+                        <button type="button" class="btn-limpiar" onclick="limpiarPegado('pegar-inversa')">Borrar</button>
+                        <span class="pegar-estado" id="pegar-inversa-estado"></span>
+                    </div>
+                </div>
+                <div class="mb-4">
+                    <label class="fw-bold">Dimensión de la matriz cuadrada ($n \times n$):</label>
+                    <input type="number" name="dim_inv" id="dim_inv" class="form-control" value="{{ dim_inv or 2 }}" min="2" max="8" onchange="generarGridInversa()">
+                </div>
+                <div class="zoo-grid-wrap mb-4"><div id="grid-inversa" class="zoo-matrix-frame"></div></div>
+                <div class="zoo-hint"><span>💡</span><span>Se mostrará el determinante, la verificación $A \cdot A^{-1} = I$, el <strong>Teorema de la Matriz Invertible</strong> y las propiedades de la inversa.</span></div>
+            </div>
+
+            <!-- PANEL 3: MULTIPLICACIÓN -->
+            <div id="panel-multiplicacion" class="zoo-panel" style="display: none;">
+                <div class="row g-3 mb-4">
+                    <div class="col-6 col-md-3">
+                        <label class="fw-bold">Filas de A ($m_A$):</label>
+                        <input type="number" name="filas_a" id="filas_a" class="form-control" value="{{ filas_a or 2 }}" min="1" max="8" onchange="actualizarDimensionesMult()">
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="fw-bold">Cols de A ($n_A$):</label>
+                        <input type="number" name="cols_a" id="cols_a" class="form-control" value="{{ cols_a or 2 }}" min="1" max="8" onchange="actualizarDimensionesMult()">
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="fw-bold">Filas de B ($m_B$):</label>
+                        <input type="number" name="filas_b" id="filas_b" class="form-control" value="{{ filas_b or 2 }}" min="1" max="8" readonly>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="fw-bold">Cols de B ($n_B$):</label>
+                        <input type="number" name="cols_b" id="cols_b" class="form-control" value="{{ cols_b or 2 }}" min="1" max="8" onchange="actualizarDimensionesMult()">
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="col-md-6 text-center">
+                        <h5 class="titulo-matriz">Matriz A</h5>
+                        <div class="zoo-grid-wrap mb-3"><div id="grid-mult-a" class="zoo-matrix-frame"></div></div>
+                    </div>
+                    <div class="col-md-6 text-center">
+                        <h5 class="titulo-matriz">Matriz B</h5>
+                        <div class="zoo-grid-wrap mb-3"><div id="grid-mult-b" class="zoo-matrix-frame"></div></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PANEL 4: RESOLVER Ax = b con A^-1 -->
+            <div id="panel-resolver-inversa" class="zoo-panel" style="display: none;">
+                <div class="pegar-box">
+                    <div class="titulo">⚡ Opción rápida: pega o escribe las ecuaciones</div>
+                    <div class="ayuda">Una ecuación por línea. Se llenan la matriz A y el vector b automáticamente (debe ser un sistema cuadrado).</div>
+                    <textarea id="pegar-solve" spellcheck="false" placeholder="12x + 6y + 4z + 3w = 9
+30x + 20y + 15z + 12w = 23
+20x + 15y + 12z + 10w = 16
+105x + 84y + 70z + 60w = 87"></textarea>
+                    <div class="pegar-acciones">
+                        <button type="button" class="btn-pegar" onclick="cargarSistema('pegar-solve', 'solve')">📋 Cargar ecuaciones</button>
+                        <button type="button" class="btn-limpiar" onclick="limpiarPegado('pegar-solve')">Borrar</button>
+                        <span class="pegar-estado" id="pegar-solve-estado"></span>
+                    </div>
+                </div>
+                <div class="mb-4">
+                    <label class="fw-bold">Dimensión del sistema ($n \times n$):</label>
+                    <input type="number" name="dim_solve" id="dim_solve" class="form-control" value="{{ dim_solve or 2 }}" min="2" max="8" onchange="generarGridSolve()">
+                </div>
+                <div class="row">
+                    <div class="col-md-7 text-center">
+                        <h5 class="titulo-matriz">Matriz A</h5>
+                        <div class="zoo-grid-wrap mb-3"><div id="grid-solve-a" class="zoo-matrix-frame"></div></div>
+                    </div>
+                    <div class="col-md-5 text-center">
+                        <h5 class="titulo-matriz">Vector b</h5>
+                        <div class="zoo-grid-wrap mb-3"><div id="grid-solve-b" class="zoo-matrix-frame"></div></div>
+                    </div>
+                </div>
+                <div class="zoo-hint"><span>💡</span><span>Se calculará $x = A^{-1} \cdot b$. Si $A$ no es invertible, deberá usar Gauss-Jordan.</span></div>
+            </div>
+
+            <button type="submit" class="btn-zoo mt-4"><span class="ico">🪄</span> Calcular procedimiento</button>
+        </form>
+    </div>
+
+    {% if tipo_solucion or (determinante is defined and determinante is not none) or pasos or resultados or matriz_resultado %}
+    <div id="zoo-resultados" data-zoo-scroll></div>
+    {% endif %}
+
+    <!-- VEREDICTO -->
+    {% if tipo_solucion %}
+        <div class="text-center mt-4">
+            {% if tipo_solucion == 'unica' %}
+                <span class="zoo-verdict ok">✔ Solución Única</span>
+            {% elif tipo_solucion == 'infinitas' %}
+                <span class="zoo-verdict warn">∞ Infinitas Soluciones</span>
+            {% elif tipo_solucion == 'inconsistente' %}
+                <span class="zoo-verdict bad">✘ Sistema Inconsistente (Sin Solución)</span>
+            {% elif tipo_solucion == 'invertible' %}
+                <span class="zoo-verdict ok">✔ La Matriz ES INVERTIBLE (No Singular)</span>
+            {% elif tipo_solucion == 'singular' %}
+                <span class="zoo-verdict bad">✘ La Matriz NO ES INVERTIBLE (Singular)</span>
+            {% elif tipo_solucion == 'multiplicacion' %}
+                <span class="zoo-verdict info">✔ Producto de Matrices Calculado</span>
+            {% elif tipo_solucion == 'solve_inversa' %}
+                <span class="zoo-verdict ok">✔ Sistema Resuelto con $x = A^{-1} b$</span>
+            {% endif %}
+        </div>
+    {% endif %}
+
+    <!-- DETERMINANTE -->
+    {% if determinante is defined and determinante is not none %}
+        <div class="zoo-card det-box zoo-reveal">
+            <h3 class="mb-0" style="color: var(--c2);">🧮 Determinante de A</h3>
+            <div class="valor">$\det(A) = {{ determinante }}$</div>
+            {% if tipo_solucion == 'invertible' %}
+                <small class="text-success fw-bold">Como $\det(A) \neq 0$, la matriz es invertible.</small>
+            {% elif tipo_solucion == 'singular' %}
+                <small class="text-danger fw-bold">Como $\det(A) = 0$, la matriz no es invertible.</small>
+            {% endif %}
+        </div>
+    {% endif %}
+
+    <!-- ALERTA CUANDO LA MATRIZ ES SINGULAR -->
+    {% if tipo_solucion == 'singular' %}
+        <div class="zoo-alert">
+            <span class="ico">🚫</span>
+            <div>
+                <div style="font-size:1.1rem">La Matriz No Tiene Inversa ($A^{-1}$ No Existe)</div>
+                <div class="fw-normal">Durante la reducción Gauss-Jordan no fue posible obtener pivotes en todas las columnas. La matriz es <strong>singular</strong> (su determinante es $0$).</div>
+            </div>
+        </div>
+    {% endif %}
+
+    <!-- PASOS DEL PROCEDIMIENTO -->
+    {% if pasos %}
+        <div class="zoo-card zoo-reveal">
+            {{ zoo.card_head('Procedimiento paso a paso', 'conejitojapi.gif', 'El conejo mago explica cada operación de fila') }}
+            <div class="zoo-steps">
+            {% for titulo, explicacion, matriz in pasos %}
+                <div class="paso-box">
+                    <h5>{{ titulo }}</h5>
+                    <p class="mb-2" style="color: var(--muted);">{{ explicacion | safe }}</p>
+                    {% if matriz %}
+                        <div class="fs-5 text-center text-dark">
+                            $${{ matriz }}$$
+                        </div>
+                    {% endif %}
+                </div>
+            {% endfor %}
+            </div>
+        </div>
+    {% endif %}
+
+    <!-- TEOREMA DE LA MATRIZ INVERTIBLE -->
+    {% if teorema %}
+        <div class="zoo-card zoo-reveal">
+            {{ zoo.card_head('📘 Teorema de la Matriz Invertible') }}
+            <p style="color: var(--muted);">
+                Los siguientes enunciados son todos verdaderos o todos falsos para una matriz cuadrada $A$ de $n \times n$.
+                {% if tipo_solucion == 'invertible' %}
+                    <strong class="text-success">Como A es invertible, todos se cumplen.</strong>
+                {% elif tipo_solucion == 'singular' %}
+                    <strong class="text-danger">Como A no es invertible, ninguno se cumple.</strong>
+                {% endif %}
+            </p>
+            <div class="row">
+                {% for item in teorema %}
+                    <div class="col-md-6">
+                        <div class="teorema-item {{ 'cumple' if item.cumple else 'no-cumple' }}">
+                            <span class="teorema-letra">{{ item.letra }}</span>
+                            <span class="texto">{{ item.texto | safe }}</span>
+                            {% if item.cumple %}
+                                <span class="mark ok">✔</span>
+                            {% else %}
+                                <span class="mark no">✘</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        </div>
+    {% endif %}
+
+    <!-- PROPIEDADES DE LA INVERSA -->
+    {% if propiedades %}
+        <div class="zoo-card zoo-reveal">
+            {{ zoo.card_head('🔧 Propiedades de la Inversa') }}
+            {% for prop in propiedades %}
+                <div class="prop-item {{ 'cumple' if prop.cumple == True else ('info' if prop.cumple is none else '') }}">
+                    <div class="flex-grow-1">
+                        <strong style="color: var(--c2);">{{ prop.nombre }}</strong>
+                        <div class="small" style="color: var(--muted);">{{ prop.detalle }}</div>
+                    </div>
+                    {% if prop.cumple == True %}
+                        <span class="mark ok">✔ Verificado</span>
+                    {% elif prop.cumple == False %}
+                        <span class="mark no">✘ No verificado</span>
+                    {% else %}
+                        <span class="mark inf">ℹ Informativo</span>
+                    {% endif %}
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    <!-- MATRIZ RESULTADO -->
+    {% if matriz_resultado %}
+        <div class="zoo-card zoo-result zoo-reveal">
+            <img src="{{ url_for('static', filename='conejitocar.gif') }}" class="zoo-result-img mx-auto d-block mb-2" alt="Resultado" data-zoo-jump>
+            <h2>
+                {% if tipo_solucion == 'invertible' %}
+                    Matriz Inversa Resultante $A^{-1}$
+                {% else %}
+                    Matriz Resultante $C = A \times B$
+                {% endif %}
+            </h2>
+            <div class="fs-3 mt-3 overflow-auto">
+                $${{ matriz_resultado }}$$
+            </div>
+        </div>
+    {% endif %}
+
+    <!-- VECTOR SOLUCIÓN -->
+    {% if resultados %}
+        <div class="zoo-card zoo-result zoo-reveal">
+            <img src="{{ url_for('static', filename='conejitocar.gif') }}" class="zoo-result-img mx-auto d-block mb-2" alt="Resultado" data-zoo-jump>
+            <h2>
+                {% if tipo_solucion == 'solve_inversa' %}
+                    Solución del Sistema $x = A^{-1} b$
+                {% else %}
+                    Solución General
+                {% endif %}
+            </h2>
+            <div class="zoo-chips">
+                {% for i in range(resultados|length) %}
+                    <div class="zoo-chip">${{ nombres_vars[i] }} = {{ resultados[i] }}$</div>
+                {% endfor %}
+            </div>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const savedInputs = JSON.parse('{{ (inputs or {}) | tojson | safe }}');
+
+    function crearInput(nombre, claseExtra) {
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.name = nombre;
+        input.className = claseExtra;
+        input.required = true;
+        input.value = savedInputs[nombre] !== undefined ? savedInputs[nombre] : "0";
+        return input;
+    }
+
+    function cambiarModo(nuevoModo) {
+        document.getElementById('modo-input').value = nuevoModo;
+        document.getElementById('panel-gauss').style.display = nuevoModo === 'gauss' ? 'block' : 'none';
+        document.getElementById('panel-inversa').style.display = nuevoModo === 'inversa' ? 'block' : 'none';
+        document.getElementById('panel-multiplicacion').style.display = nuevoModo === 'multiplicacion' ? 'block' : 'none';
+        document.getElementById('panel-resolver-inversa').style.display = nuevoModo === 'resolver_inversa' ? 'block' : 'none';
+
+        const tabs = document.querySelectorAll('#pills-tab .nav-link');
+        tabs[0].classList.toggle('active', nuevoModo === 'gauss');
+        tabs[1].classList.toggle('active', nuevoModo === 'inversa');
+        tabs[2].classList.toggle('active', nuevoModo === 'multiplicacion');
+        tabs[3].classList.toggle('active', nuevoModo === 'resolver_inversa');
+    }
+
+    function generarGridGauss() {
+        const container = document.getElementById('grid-gauss');
+        container.innerHTML = "";
+        const filas = parseInt(document.getElementById('filas').value) || 2;
+        const cols = parseInt(document.getElementById('cols').value) || 2;
+        for (let i = 0; i < filas; i++) {
+            const rowDiv = document.createElement('div');
+            rowDiv.className = 'grid-row';
+            for (let j = 0; j < cols; j++) {
+                rowDiv.appendChild(crearInput(`a_${i}_${j}`, 'gauss-val'));
+            }
+            const resInput = crearInput(`b_${i}`, 'gauss-val result-cell');
+            const sep = document.createElement('span');
+            sep.innerHTML = ' = ';
+            sep.className = 'fw-bold mx-2 align-self-center fs-4';
+            sep.style.color = 'var(--c2)';
+            rowDiv.appendChild(sep);
+            rowDiv.appendChild(resInput);
+            container.appendChild(rowDiv);
+        }
+    }
+
+    function generarGridInversa() {
+        const container = document.getElementById('grid-inversa');
+        container.innerHTML = "";
+        const dim = parseInt(document.getElementById('dim_inv').value) || 2;
+        for (let i = 0; i < dim; i++) {
+            const rowDiv = document.createElement('div');
+            rowDiv.className = 'grid-row';
+            for (let j = 0; j < dim; j++) {
+                rowDiv.appendChild(crearInput(`inv_a_${i}_${j}`, 'inv-val'));
+            }
+            container.appendChild(rowDiv);
+        }
+    }
+
+    function generarGridSolve() {
+        const dim = parseInt(document.getElementById('dim_solve').value) || 2;
+        const containerA = document.getElementById('grid-solve-a');
+        const containerB = document.getElementById('grid-solve-b');
+        containerA.innerHTML = "";
+        containerB.innerHTML = "";
+
+        for (let i = 0; i < dim; i++) {
+            const rowDiv = document.createElement('div');
+            rowDiv.className = 'grid-row';
+            for (let j = 0; j < dim; j++) {
+                rowDiv.appendChild(crearInput(`solve_a_${i}_${j}`, 'solve-val'));
+            }
+            containerA.appendChild(rowDiv);
+        }
+
+        for (let i = 0; i < dim; i++) {
+            const rowDiv = document.createElement('div');
+            rowDiv.className = 'grid-row';
+            rowDiv.appendChild(crearInput(`solve_b_${i}`, 'solve-val result-cell'));
+            containerB.appendChild(rowDiv);
+        }
+    }
+
+    function actualizarDimensionesMult() {
+        const colsA = parseInt(document.getElementById('cols_a').value) || 2;
+        document.getElementById('filas_b').value = colsA;
+        generarGridMult();
+    }
+
+    function generarGridMult() {
+        const containerA = document.getElementById('grid-mult-a');
+        const containerB = document.getElementById('grid-mult-b');
+        containerA.innerHTML = "";
+        containerB.innerHTML = "";
+
+        const filasA = parseInt(document.getElementById('filas_a').value) || 2;
+        const colsA = parseInt(document.getElementById('cols_a').value) || 2;
+        const filasB = colsA;
+        const colsB = parseInt(document.getElementById('cols_b').value) || 2;
+
+        for (let i = 0; i < filasA; i++) {
+            const rowDiv = document.createElement('div');
+            rowDiv.className = 'grid-row';
+            for (let j = 0; j < colsA; j++) {
+                rowDiv.appendChild(crearInput(`mult_a_${i}_${j}`, 'mult-val'));
+            }
+            containerA.appendChild(rowDiv);
+        }
+
+        for (let i = 0; i < filasB; i++) {
+            const rowDiv = document.createElement('div');
+            rowDiv.className = 'grid-row';
+            for (let j = 0; j < colsB; j++) {
+                rowDiv.appendChild(crearInput(`mult_b_${i}_${j}`, 'mult-val'));
+            }
+            containerB.appendChild(rowDiv);
+        }
+    }
+
+
+    // =====================================================================
+    // CARGA RÁPIDA: pegar ecuaciones o matrices completas (solo llena la
+    // cuadrícula; el cálculo lo sigue haciendo el servidor como siempre)
+    // =====================================================================
+    const MAX_DIM = 8;
+    const FRAC_UNICODE = {'½':'(1/2)','⅓':'(1/3)','⅔':'(2/3)','¼':'(1/4)','¾':'(3/4)','⅕':'(1/5)','⅖':'(2/5)','⅗':'(3/5)','⅘':'(4/5)','⅙':'(1/6)','⅚':'(5/6)','⅛':'(1/8)','⅜':'(3/8)','⅝':'(5/8)','⅞':'(7/8)'};
+    const SUBIND = {'₀':'0','₁':'1','₂':'2','₃':'3','₄':'4','₅':'5','₆':'6','₇':'7','₈':'8','₉':'9'};
+
+    function estado(id, texto, ok) {
+        const el = document.getElementById(id + '-estado');
+        el.textContent = texto;
+        el.className = 'pegar-estado ' + (ok ? 'ok' : 'mal');
+        if (ok && window.Zoo) window.Zoo.burstFrom(el, 10);
+    }
+
+    function limpiarPegado(id) {
+        document.getElementById(id).value = '';
+        document.getElementById(id + '-estado').textContent = '';
+    }
+
+    function normalizarTexto(t) {
+        t = t.replace(/[−–—‒]/g, '-').replace(/[＋]/g, '+').replace(/ /g, ' ');
+        t = t.replace(/\$/g, '').replace(/~/g, '').replace(/\*\*(?=[a-zA-Z])/g, '');   // restos de formato (tachado, negrita)
+        t = t.replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, '($1/$2)');   // \frac{1}{3} -> (1/3)
+        t = t.replace(/[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞]/g, c => FRAC_UNICODE[c]);
+        t = t.replace(/[₀-₉]/g, c => SUBIND[c]);
+        return t;
+    }
+
+    // Separa "0.5x - 0.75y + 2z" en términos, respetando los paréntesis
+    function separarTerminos(lado) {
+        const s = lado.replace(/\s+/g, '');
+        const terminos = [];
+        let actual = '', nivel = 0;
+        for (const ch of s) {
+            // Un signo separa términos, salvo después de "*", "/", "(", "^" o de un exponente como 1e-3
+            if ((ch === '+' || ch === '-') && nivel === 0 && actual !== ''
+                && !/[*\/(^]$/.test(actual) && !/\d[eE]$/.test(actual)) {
+                terminos.push(actual); actual = '';
+            }
+            if (ch === '(') nivel++;
+            if (ch === ')') nivel--;
+            actual += ch;
+        }
+        if (actual !== '') terminos.push(actual);
+        return terminos.filter(t => t !== '+' && t !== '-');
+    }
+
+    function ordenarVariables(vars) {
+        const conIndice = vars.every(v => /^[a-zA-Z]_?\d+$/.test(v));
+        if (conIndice) return vars.sort((a, b) => parseInt(a.replace(/\D/g, '')) - parseInt(b.replace(/\D/g, '')) || a.localeCompare(b));
+        const orden = 'xyzwtuvs';
+        return vars.sort((a, b) => {
+            const ia = orden.indexOf(a), ib = orden.indexOf(b);
+            if (ia !== -1 && ib !== -1) return ia - ib;
+            if (ia !== -1) return -1;
+            if (ib !== -1) return 1;
+            return a.localeCompare(b);
+        });
+    }
+
+    function leerSistema(texto) {
+        const lineas = normalizarTexto(texto).split(/\r?\n/)
+            .map(l => l.replace(/^\s*(?:ec(?:uaci[oó]n)?\.?\s*)?\(?\d+\)\s*/i, '').trim())   // quita "1)" o "Ec. 1)"
+            .filter(l => l !== '');
+        if (lineas.length === 0) throw 'Escribe al menos una ecuación.';
+        const filas = [], vars = [];
+        lineas.forEach((linea, i) => {
+            const partes = linea.split('=');
+            if (partes.length !== 2 || partes[0].trim() === '' || partes[1].trim() === '')
+                throw `La línea ${i + 1} debe tener un solo signo "=" con algo a cada lado.`;
+            const celdas = {};
+            for (const termino of separarTerminos(partes[0])) {
+                const m = termino.match(/([a-zA-Z]_?\d*)$/);
+                if (!m) throw `En la línea ${i + 1}, el término "${termino}" no tiene incógnita. Pasa los números sueltos al lado derecho.`;
+                const v = m[1].replace('_', '');
+                if (celdas[v]) throw `En la línea ${i + 1}, la incógnita ${v} aparece dos veces. Súmalas antes de cargar.`;
+                celdas[v] = termino.replace(/^\+/, '');
+                if (!vars.includes(v)) vars.push(v);
+            }
+            const der = partes[1].replace(/\s+/g, '');
+            if (/[a-df-zA-DF-Z]/.test(der)) throw `En la línea ${i + 1}, el lado derecho debe ser solo un número.`;
+            filas.push({celdas, der});
+        });
+        return {filas, vars: ordenarVariables(vars)};
+    }
+
+    function cargarSistema(id, destino) {
+        let datos;
+        try { datos = leerSistema(document.getElementById(id).value); }
+        catch (e) { estado(id, '✘ ' + e, false); return; }
+        const n = datos.filas.length, m = datos.vars.length;
+        if (n < 2 || m < 2) { estado(id, '✘ Se necesitan al menos 2 ecuaciones y 2 incógnitas.', false); return; }
+        if (n > MAX_DIM || m > MAX_DIM) { estado(id, `✘ Máximo ${MAX_DIM} ecuaciones e incógnitas.`, false); return; }
+
+        if (destino === 'gauss') {
+            document.getElementById('filas').value = n;
+            document.getElementById('cols').value = m;
+            generarGridGauss();
+            datos.filas.forEach((fila, i) => {
+                datos.vars.forEach((v, j) => {
+                    document.querySelector(`[name="a_${i}_${j}"]`).value = fila.celdas[v] || '0';
+                });
+                document.querySelector(`[name="b_${i}"]`).value = fila.der;
+            });
+        } else {
+            if (n !== m) { estado(id, `✘ Este modo necesita un sistema cuadrado (tienes ${n} ecuaciones y ${m} incógnitas). Usa Gauss-Jordan.`, false); return; }
+            document.getElementById('dim_solve').value = n;
+            generarGridSolve();
+            datos.filas.forEach((fila, i) => {
+                datos.vars.forEach((v, j) => {
+                    document.querySelector(`[name="solve_a_${i}_${j}"]`).value = fila.celdas[v] || '0';
+                });
+                document.querySelector(`[name="solve_b_${i}"]`).value = fila.der;
+            });
+        }
+        estado(id, `✔ ${n} ecuaciones y ${m} incógnitas (${datos.vars.join(', ')}). Revisa la cuadrícula y pulsa Calcular.`, true);
+    }
+
+    function cargarMatriz() {
+        const id = 'pegar-inversa';
+        const filas = normalizarTexto(document.getElementById(id).value).split(/\r?\n/)
+            .map(l => l.replace(/[\[\]|{}]/g, ' ').trim())
+            .filter(l => l !== '')
+            .map(l => {
+                // Separador: espacios, tabulaciones o punto y coma. La coma solo separa si no hay espacios.
+                let celdas = l.split(/[\s;]+/).filter(x => x !== '');
+                if (celdas.length === 1 && l.includes(',')) celdas = l.split(',').map(x => x.trim()).filter(x => x !== '');
+                return celdas;
+            });
+        if (filas.length === 0) { estado(id, '✘ Pega la matriz, una fila por línea.', false); return; }
+        const n = filas.length;
+        if (filas.some(f => f.length !== n)) {
+            estado(id, `✘ La matriz debe ser cuadrada: hay ${n} filas, pero alguna fila no tiene ${n} números.`, false); return;
+        }
+        if (n < 2 || n > MAX_DIM) { estado(id, `✘ El tamaño debe estar entre 2 y ${MAX_DIM}.`, false); return; }
+        document.getElementById('dim_inv').value = n;
+        generarGridInversa();
+        filas.forEach((f, i) => f.forEach((v, j) => {
+            document.querySelector(`[name="inv_a_${i}_${j}"]`).value = v;
+        }));
+        estado(id, `✔ Matriz de ${n}×${n} cargada. Pulsa Calcular para ver det(A), A⁻¹ y la comprobación A·A⁻¹ = I.`, true);
+    }
+
+    // Inicializar vistas
+    cambiarModo("{{ modo or 'gauss' }}");
+    generarGridGauss();
+    generarGridInversa();
+    generarGridSolve();
+    actualizarDimensionesMult();
+</script>
+{% endblock %}
