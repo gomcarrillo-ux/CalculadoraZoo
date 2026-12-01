@@ -31,7 +31,7 @@ def matrix_to_latex(matrix):
 
 # 2. MOTOR DE GAUSS-JORDAN
 
-def gauss_jordan_vectores(augmented, num_vars):
+def gauss_jordan_vectores(augmented, num_vars, return_rref=False):
     """Motor Gauss-Jordan corregido que maneja variables libres sin errores de tipo."""
     m = len(augmented)
     n = num_vars
@@ -111,6 +111,8 @@ def gauss_jordan_vectores(augmented, num_vars):
                 "Fila del tipo [0 … 0 | b] con b ≠ 0. El sistema NO tiene solución.",
                 aug
             )
+            if return_rref:
+                return steps, 'inconsistent', None, [], [], aug
             return steps, 'inconsistent', None, [], []
 
     # ---------- ELIMINACIÓN HACIA ATRÁS (RREF) ----------
@@ -140,6 +142,8 @@ def gauss_jordan_vectores(augmented, num_vars):
         for pr, pc in pivot_positions:
             solution[pc] = aug[pr][n]
         add_step("Solución Única", "No existen variables libres.", None)
+        if return_rref:
+            return steps, 'unique', solution, pivot_cols, free_cols, aug
         return steps, 'unique', solution, pivot_cols, free_cols
 
     solution = {}
@@ -157,6 +161,8 @@ def gauss_jordan_vectores(augmented, num_vars):
         f"Existen {len(free_cols)} variable(s) libre(s): {free_names}.",
         None
     )
+    if return_rref:
+        return steps, 'infinite', solution, pivot_cols, free_cols, aug
     return steps, 'infinite', solution, pivot_cols, free_cols
 
 
@@ -186,9 +192,71 @@ def check_linear_independence(vectors):
     augmented = [[vectors[j][i] for j in range(k)] + [AlgebraicExpression()]
                  for i in range(n)]
 
-    steps_list, status, solution_dict, pivot_cols, free_cols = gauss_jordan_vectores(augmented, k)
+    steps_list, status, solution_dict, pivot_cols, free_cols, rref = gauss_jordan_vectores(
+        augmented, k, return_rref=True)
     independent = (status == 'unique')
-    return independent, steps_list, (solution_dict, free_cols)
+    return independent, steps_list, (solution_dict, free_cols, pivot_cols, rref)
+
+
+def _const(value):
+    return AlgebraicExpression.parse(str(value))
+
+
+def _coef_term_latex(coef, vec_name, first):
+    """Devuelve el término 'coef·v' con signo correcto para una suma en LaTeX."""
+    try:
+        val = coef.get_constant_value()
+        negative = val < 0
+        abs_expr = (AlgebraicExpression() - coef) if negative else coef
+    except Exception:
+        negative = False
+        abs_expr = coef
+    if abs_expr == _const(1):
+        body = vec_name
+    else:
+        body = f"{abs_expr.to_latex()}\\,{vec_name}"
+    if first:
+        return ("-" if negative else "") + body
+    return (" - " if negative else " + ") + body
+
+
+def dependence_relation(vectors, free_cols, pivot_cols, rref):
+    """Calcula una solución NO trivial concreta (última variable libre = 1, el resto de
+    libres = 0) y expresa ese vector como combinación lineal de los demás."""
+    k = len(vectors)
+    n_dim = len(vectors[0])
+    t_col = free_cols[-1]
+    coefs = [AlgebraicExpression() for _ in range(k)]
+    coefs[t_col] = _const(1)
+    for row_idx, pc in enumerate(pivot_cols):
+        # x_pc = -a[row][t_col]·1  (sistema homogéneo, demás libres = 0)
+        coefs[pc] = AlgebraicExpression() - rref[row_idx][t_col]
+
+    # Verificación: Σ c_j v_j = 0
+    combo = [AlgebraicExpression() for _ in range(n_dim)]
+    for j in range(k):
+        if not coefs[j].is_zero():
+            combo = [combo[i] + coefs[j] * vectors[j][i] for i in range(n_dim)]
+    ok = all(c.is_zero() for c in combo)
+
+    # v_t = Σ_{j≠t} (−c_j) v_j
+    terms, first = [], True
+    for j in range(k):
+        if j == t_col or coefs[j].is_zero():
+            continue
+        terms.append(_coef_term_latex(AlgebraicExpression() - coefs[j], f"v_{{{j+1}}}", first))
+        first = False
+    rhs = "".join(terms) if terms else "\\mathbf{0}"
+    relation_latex = f"v_{{{t_col+1}}} = {rhs}"
+    return coefs, relation_latex, ok, combo
+
+
+def vectors_latex(vectors):
+    """Muestra cada vector leído como columna: v1 = [..], v2 = [..], ..."""
+    parts = []
+    for j, v in enumerate(vectors):
+        parts.append(f"v_{{{j+1}}} = " + matrix_to_latex([[x] for x in v]))
+    return ",\\quad ".join(parts)
 
 
 # 4. RUTA DE FLASK /vectores
@@ -199,8 +267,11 @@ def vectores():
         return render_template('vectores.html')
 
     metodo = request.form.get('metodo', 'comb_lineal')
-    num_rows = int(request.form.get('filas', 2))
-    num_cols = int(request.form.get('cols', 2))
+    try:
+        num_rows = max(1, int(request.form.get('filas', 2)))
+        num_cols = max(1, int(request.form.get('cols', 2)))
+    except (TypeError, ValueError):
+        num_rows, num_cols = 2, 2
     pasos, resultados, nombres_vars = [], [], []
     conclusion = None
 
@@ -216,8 +287,9 @@ def vectores():
 
             pasos.append((
                 "Planteamiento: Ecuación Vectorial",
-                "Se plantea la ecuación x₁v₁ + x₂v₂ + … + xₖvₖ = b como un sistema de ecuaciones lineales:",
-                None
+                "Se plantea la ecuación x₁v₁ + x₂v₂ + … + xₖvₖ = b. Cada <strong>columna</strong> "
+                "de la matriz es un vector vⱼ:",
+                vectors_latex(vectors) + ",\\quad b = " + matrix_to_latex([[x] for x in vector_b])
             ))
 
             for s in steps_list:
@@ -271,8 +343,9 @@ def vectores():
 
             pasos.append((
                 "Planteamiento: Sistema Homogéneo",
-                "Se plantea x₁v₁ + x₂v₂ + … + xₖvₖ = 0 para determinar si solo existe la solución trivial.",
-                None
+                "Se plantea x₁v₁ + x₂v₂ + … + xₖvₖ = 0 para determinar si solo existe la solución "
+                "trivial. Cada <strong>columna</strong> de la matriz es un vector vⱼ:",
+                vectors_latex(vectors)
             ))
 
             for s in steps_list:
@@ -290,18 +363,41 @@ def vectores():
                 ))
                 conclusion = "independiente"
             else:
-                solution_dict, free_cols = relation
+                solution_dict, free_cols, pivot_cols, rref = relation
+                coefs, relation_latex, ok, combo = dependence_relation(
+                    vectors, free_cols, pivot_cols, rref)
+                t = free_cols[-1] + 1
+                pasos.append((
+                    "Solución no trivial",
+                    f"Tomando x<sub>{t}</sub> = 1"
+                    + (" y las demás variables libres = 0" if len(free_cols) > 1 else "")
+                    + ", se obtienen los coeficientes:",
+                    "\\begin{aligned} " + " \\\\ ".join(
+                        f"x_{{{j+1}}} &= {c.to_latex()}" for j, c in enumerate(coefs)
+                    ) + " \\end{aligned}"
+                ))
+                pasos.append((
+                    "Verificación",
+                    "Se sustituyen los coeficientes: x₁v₁ + … + xₖvₖ "
+                    + ("= <strong>0</strong> ✓" if ok else "≠ 0 (revisar datos)"),
+                    matrix_to_latex([[c] for c in combo])
+                ))
+                pasos.append((
+                    "Combinación lineal",
+                    f"Despejando v<sub>{t}</sub>, se expresa como combinación lineal de los restantes:",
+                    relation_latex
+                ))
                 pasos.append((
                     "Conclusión Final",
                     "Existen variables libres. El conjunto es <strong>linealmente dependiente</strong>.",
                     None
                 ))
-                for pc in sorted(solution_dict.keys()):
-                    nombres_vars.append(f"x_{{{pc+1}}}")
-                    resultados.append(solution_dict[pc].to_latex())
-                for fc in free_cols:
-                    nombres_vars.append(f"x_{{{fc+1}}}")
-                    resultados.append("1")
+                for j, c in enumerate(coefs):
+                    nombres_vars.append(f"x_{{{j+1}}}")
+                    resultados.append(c.to_latex())
+                lhs, rhs = relation_latex.split(" = ", 1)
+                nombres_vars.append(lhs)
+                resultados.append(rhs)
                 conclusion = "dependiente"
 
         elif metodo in ['vec_auv', 'vec_au_av']:
